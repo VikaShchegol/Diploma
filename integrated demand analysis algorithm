@@ -1,0 +1,243 @@
+<script setup lang="ts">
+import AppHeader from '~/components/layout/AppHeader.vue'
+import AppSidebar from '~/components/layout/AppSidebar.vue'
+import { useAuthStore } from '../../../stores/auth'
+const auth = useAuthStore()
+if (!auth.isAdmin) {
+await navigateTo('/login')
+}
+const { data: analyticsResponse, refresh } = await useFetch<any>('/api/analytics/demand')
+const analytics = computed(() => {
+return analyticsResponse.value?.items || []
+})
+const comparison = computed(() => {
+return analyticsResponse.value?.comparison || null
+})
+const selectedCategory = ref('Усі')
+const categories = computed(() => {
+const list = analytics.value || []
+return ['Усі', ...new Set(list.map((item: any) => item.category))]
+})
+const filteredAnalytics = computed(() => {
+const list = analytics.value || []
+if (selectedCategory.value === 'Усі') {
+return list
+}
+return list.filter((item: any) => item.category === selectedCategory.value)
+})
+const criticalProducts = computed(() => {
+85
+})
+return filteredAnalytics.value.filter((item: any) => item.daysLeft !== null && item.daysLeft <= 5)
+const topViewedProducts = computed(() => {
+return [...filteredAnalytics.value]
+.sort((a: any, b: any) => b.viewsCount - a.viewsCount)
+.slice(0, 5)
+})
+const topRecommendedProducts = computed(() => {
+return [...filteredAnalytics.value]
+.sort((a: any, b: any) => a.improvedPosition - b.improvedPosition)
+.slice(0, 5)
+const maxValue = computed(() => {
+const list = filteredAnalytics.value
+return Math.max(...list.map((item: any) => item.viewsCount + item.sold), 1)
+})
+})
+function getRiskLabel(risk: string) {
+const labels: Record<string, string> = {
+critical: 'Критичний залишок',
+interest: 'Є інтерес',
+active: 'Активний попит',
+normal: 'Стабільно'
+}
+return labels[risk] || risk
+}
+function getPositionLabel(change: number) {
+if (change > 0) {
+return Піднято на ${change} позицій
+}
+if (change < 0) {
+return Опущено на ${Math.abs(change)} позицій
+}
+return 'Без змін'
+}
+</script>
+<template>
+<div>
+<AppHeader />
+<main class="admin-page">
+<AppSidebar />
+<section class="admin-content">
+<div class="admin-head">
+<div>
+<h1>Інтегрована аналітика попиту</h1>
+<p>
+</p>
+</div>
+Модуль аналізує продажі, перегляди товарів, залишки на складі та формує
+рекомендації для адміністратора на основі алгоритмічної оцінки товарних позицій.
+<button @click="refresh">
+Оновити
+</button>
+</div>
+<div class="filters">
+<label>
+Категорія
+<select v-model="selectedCategory">
+<option
+v-for="category in categories"
+:key="category"
+:value="category"
+>
+{{ category }}
+</option>
+</select>
+</label>
+</div>
+<div class="summary-grid">
+<div class="summary-card">
+<span>Товарів в аналізі</span>
+<strong>{{ filteredAnalytics.length }}</strong>
+</div>
+<div class="summary-card danger">
+<span>Критичних залишків</span>
+<strong>{{ criticalProducts.length }}</strong>
+</div>
+<div class="summary-card">
+<span>Найбільше переглядів</span>
+<strong>{{ topViewedProducts[0]?.viewsCount || 0 }}</strong>
+</div>
+</div>
+<div v-if="criticalProducts.length" class="alert-box">
+<h2>Товари, яких може вистачити менше ніж на 5 днів</h2>
+<div class="alert-list">
+<div
+v-for="item in criticalProducts"
+:key="item.id"
+>
+<strong>{{ item.title }}</strong>
+<span>Залишок: {{ item.stock }} шт. · прогноз: {{ item.daysLeft }} дн.</span>
+</div>
+</div>
+</div>
+<div class="section-title">
+<h2>Пріоритетні товари за алгоритмом</h2>
+<p>
+Список формується не лише за продажами, а й за ризиком дефіциту, залишком,
+переглядами та комерційною активністю товару.
+</p>
+</div>
+<div class="recommend-grid">
+<div
+v-for="item in topRecommendedProducts"
+:key="item.id"
+class="recommend-card"
+>
+<h3>{{ item.title }}</h3>
+<p>{{ item.brand }} · {{ item.category }}</p>
+<div class="recommend-stats">
+<span>Продажі: {{ item.sold }}</span>
+<span>Залишок: {{ item.stock }}</span>
+<span>Базове місце: {{ item.basicPosition }}</span>
+<span>Нове місце: {{ item.improvedPosition }}</span>
+<span>{{ getPositionLabel(item.positionChange) }}</span>
+</div>
+</div>
+</div>
+<div class="section-title">
+<h2>Порівняння показників попиту</h2>
+<p>
+товарів.
+</p>
+</div>
+Візуальне порівняння переглядів, продажів та результату алгоритмічного ранжування
+<div v-if="filteredAnalytics.length" class="analytics-list">
+<div
+v-for="item in filteredAnalytics"
+:key="item.id"
+class="analytics-card"
+:class="item.risk"
+>
+<div class="card-head">
+<div>
+<h3>{{ item.title }}</h3>
+<p>{{ item.brand }} · {{ item.category }}</p>
+</div>
+<span class="risk">
+{{ getRiskLabel(item.risk) }}
+</span>
+</div>
+<div class="chart">
+<div class="chart-row">
+<span>Перегляди</span>
+<div class="chart-track">
+<div
+class="chart-fill views"
+:style="{ width: ${(item.viewsCount / maxValue) * 100}% }"
+></div>
+</div>
+<b>{{ item.viewsCount }}</b>
+</div>
+<div class="chart-row">
+<span>Продажі</span>
+<div class="chart-track">
+<div
+class="chart-fill sales"
+:style="{ width: ${(item.sold / maxValue) * 100}% }"
+></div>
+</div>
+<b>{{ item.sold }}</b>
+</div>
+</div>
+<div class="stats">
+<div>
+<span>Продано за 3 дні</span>
+<strong>{{ item.sold }}</strong>
+</div>
+<div>
+<span>Переглядів</span>
+<strong>{{ item.viewsCount }}</strong>
+</div>
+<div>
+<span>Залишок</span>
+<strong>{{ item.stock }}</strong>
+</div>
+<div>
+<span>Прогноз</span>
+<strong>{{ item.daysLeft ? ${item.daysLeft} дн. : '—' }}</strong>
+</div>
+<div>
+<span>Базове місце</span>
+<strong>{{ item.basicPosition }}</strong>
+</div>
+<div>
+<span>Нове місце</span>
+<strong>{{ item.improvedPosition }}</strong>
+</div>
+<div>
+<span>Алгоритмічний бал</span>
+<strong>{{ item.algorithmScore }}</strong>
+</div>
+<div>
+<span>Рекомендація</span>
+<strong class="small-text">{{ item.recommendation }}</strong>
+</div>
+</div>
+<div v-if="item.risk === 'critical'" class="note danger-note">
+Товар може швидко закінчитися. Рекомендується першочергове поповнення складу.
+</div>
+<div v-else-if="item.risk === 'interest'" class="note interest-note">
+Товар часто переглядають, але поки не купують. Варто перевірити ціну, опис або фото.
+</div>
+<div v-else-if="item.risk === 'active'" class="note active-note">
+Товар має активний попит. Рекомендується контролювати залишок.
+</div>
+</div>
+</div>
+<div v-else class="empty">
+Даних для аналітики поки немає.
+</div>
+</section>
+</main>
+</div>
+</template>
