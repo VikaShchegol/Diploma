@@ -1,0 +1,213 @@
+<script setup lang="ts">
+import AppHeader from '~/components/layout/AppHeader.vue'
+import AppSidebar from '~/components/layout/AppSidebar.vue'
+import { useCartStore } from '../../stores/cart'
+const cart = useCartStore()
+const budget = ref(5000)
+const priority = ref('balanced')
+const selectedNeeds = ref<string[]>(['oil', 'filters'])
+const carBrand = ref('')
+const carModel = ref('')
+const carYear = ref('')
+const carEngine = ref('')
+const loading = ref(false)
+const result = ref<any>(null)
+const message = ref('')
+const needs = [
+{ value: 'oil', label: 'Олива', hint: 'Моторна олива' },
+{ value: 'filters', label: 'Фільтри', hint: 'Масляні, повітряні, паливні' },
+{ value: 'brakes', label: 'Гальма', hint: 'Колодки та елементи системи' },
+{ value: 'battery', label: 'Акумулятор', hint: 'АКБ для запуску авто' },
+{ value: 'lights', label: 'Освітлення', hint: 'Лампи та фари' },
+{ value: 'fluids', label: 'Рідини', hint: 'Антифриз та технічні рідини' },
+{ value: 'wipers', label: 'Щітки', hint: 'Склоочисники' }
+]
+async function generateKit() {
+loading.value = true
+message.value = ''
+if (!selectedNeeds.value.length) {
+message.value = 'Оберіть хоча б одну групу товарів.'
+loading.value = false
+return
+79
+}
+try {
+result.value = await $fetch('/api/auto-kit/generate', {
+method: 'POST',
+body: {
+budget: budget.value,
+priority: priority.value,
+needs: selectedNeeds.value,
+car: {
+brand: carBrand.value,
+model: carModel.value,
+year: carYear.value,
+engine: carEngine.value
+}
+}
+})
+} catch {
+} finally {
+loading.value = false
+message.value = 'Не вдалося сформувати комплект. Перевірте бюджет або наявність товарів.'
+}
+}
+function addKitToCart() {
+if (!result.value?.items?.length) return
+for (const product of result.value.items) {
+cart.addToCart(product)
+}
+message.value = 'Комплект додано у кошик'
+}
+</script>
+<template>
+<div>
+<AppHeader />
+<main class="auto-kit-page">
+<AppSidebar />
+<section class="auto-kit-content">
+<section class="hero">
+<div>
+<span class="badge">Підбір під авто</span>
+<h1>Автокомплект</h1>
+<p>
+</p>
+</div>
+Введіть параметри автомобіля, оберіть потрібні групи товарів і бюджет.
+Система сформує комплект у межах заданої суми.
+<NuxtLink to="/catalog">
+До каталогу
+</NuxtLink>
+</section>
+<section class="builder-card">
+<div class="section-title">
+<h2>Дані автомобіля</h2>
+<p>Ці параметри використовуються для уточнення підбору та пояснення результатів.</p>
+</div>
+<div class="car-grid">
+<label>
+<span>Марка</span>
+<input v-model="carBrand" placeholder="Наприклад: Toyota" />
+</label>
+<label>
+<span>Модель</span>
+<input v-model="carModel" placeholder="Наприклад: Camry" />
+</label>
+<label>
+<span>Рік</span>
+<input v-model="carYear" placeholder="Наприклад: 2018" />
+</label>
+<label>
+<span>Двигун</span>
+<input v-model="carEngine" placeholder="Наприклад: 2.5 бензин" />
+</label>
+</div>
+<div class="section-title second">
+<h2>Параметри комплекту</h2>
+</div>
+<div class="settings-grid">
+<label>
+<span>Бюджет, грн</span>
+<input v-model.number="budget" type="number" min="1" />
+</label>
+<label>
+<span>Пріоритет</span>
+<select v-model="priority">
+<option value="economy">Економія бюджету</option>
+<option value="balanced">Збалансований вибір</option>
+<option value="quality">Надійність</option>
+</select>
+</label>
+</div>
+<div class="needs-box">
+<h3>Що потрібно підібрати?</h3>
+<div class="needs-grid">
+<label
+v-for="need in needs"
+:key="need.value"
+class="need-card"
+:class="{ active: selectedNeeds.includes(need.value) }"
+>
+<input
+v-model="selectedNeeds"
+type="checkbox"
+:value="need.value"
+/>
+<strong>{{ need.label }}</strong>
+<small>{{ need.hint }}</small>
+</label>
+</div>
+</div>
+<button
+type="button"
+class="generate-btn"
+:disabled="loading"
+@click="generateKit"
+>
+{{ loading ? 'Формування...' : 'Сформувати автокомплект' }}
+
+</button>
+</section>
+<div v-if="message" class="message">
+{{ message }}
+</div>
+<section v-if="result" class="result-card">
+<div class="result-head">
+<div>
+<span class="badge">Результат підбору</span>
+<h2>Сформований комплект</h2>
+<p v-if="result.carText">
+Автомобіль: {{ result.carText }}
+</p>
+<p>
+Обрано товарів: {{ result.summary.selectedCount }}.
+Використано бюджету: {{ result.summary.usedBudgetPercent }}%.
+</p>
+</div>
+<div class="total">
+<span>Сума комплекту</span>
+<strong>{{ result.total }} грн</strong>
+<small>Залишок: {{ result.remainingBudget }} грн</small>
+</div>
+</div>
+<div v-if="result.items.length" class="kit-list">
+<article
+v-for="item in result.items"
+:key="item.id"
+class="kit-item"
+>
+<img :src="item.image" :alt="item.title" />
+<div class="item-info">
+<div class="item-top">
+<span>{{ item.needLabel }}</span>
+<b>{{ item.brand }}</b>
+</div>
+<h3>{{ item.title }}</h3>
+<p>{{ item.explanation }}</p>
+83
+<div class="item-bottom">
+<strong>{{ item.price }} грн</strong>
+<NuxtLink :to="`/product/${item.id}`">
+Переглянути
+</NuxtLink>
+</div>
+</div>
+</article>
+</div>
+<div v-else class="empty">
+<h3>Комплект не сформовано</h3>
+<p>Для обраного бюджету або груп товарів не знайдено відповідних позицій.</p>
+</div>
+<button
+v-if="result.items.length"
+type="button"
+class="cart-btn"
+@click="addKitToCart"
+>
+Додати комплект у кошик
+</button>
+</section>
+</section>
+</main>
+</div>
+</template>
